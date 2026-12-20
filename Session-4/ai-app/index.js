@@ -22,9 +22,26 @@ const chatSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 const Chat = mongoose.model("chat", chatSchema);
+let mongoConnection;
+
+async function connectToMongo() {
+  if (!process.env.MONGO_URI) {
+    throw new Error("Add MONGO_URI in the Vercel project environment variables.");
+  }
+
+  if (mongoose.connection.readyState === 1) return;
+  if (!mongoConnection) {
+    mongoConnection = mongoose.connect(process.env.MONGO_URI).catch((error) => {
+      mongoConnection = undefined;
+      throw error;
+    });
+  }
+  await mongoConnection;
+}
 
 app.get("/", async (req, res) => {
   try {
+    await connectToMongo();
     const chats = await Chat.find().sort({ createdAt: 1 }).lean();
     res.render("home", {
       chats,
@@ -34,7 +51,15 @@ app.get("/", async (req, res) => {
     });
   } catch (error) {
     console.error("Could not load chat history:", error);
-    res.status(500).send("Could not load your conversations. Check your MongoDB connection and try again.");
+    const message = process.env.MONGO_URI
+      ? "Could not connect to MongoDB. Check the MONGO_URI credentials and network access."
+      : "Add MONGO_URI in the Vercel project environment variables to enable conversation memory.";
+    res.render("home", {
+      chats: [],
+      models: MODELS,
+      defaultSystemPrompt: DEFAULT_SYSTEM_PROMPT,
+      error: message,
+    });
   }
 });
 
@@ -45,10 +70,11 @@ app.post("/new", async (req, res) => {
 
   if (!prompt) return res.redirect("/?error=Write+a+message+first");
   if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
-    return res.redirect("/?error=Add+your+Google+AI+Studio+API+key+to+.env+to+start+chatting");
+    return res.redirect("/?error=Add+GOOGLE_GENERATIVE_AI_API_KEY+in+the+Vercel+project+environment+variables+to+start+chatting");
   }
 
   try {
+    await connectToMongo();
     const history = await Chat.find().sort({ createdAt: 1 }).lean();
     const messages = history.flatMap((chat) => [
       { role: "user", content: chat.user_prompt },
@@ -77,6 +103,7 @@ app.post("/new", async (req, res) => {
 
 app.post("/clear", async (_req, res) => {
   try {
+    await connectToMongo();
     await Chat.deleteMany({});
     res.redirect("/");
   } catch (error) {
@@ -86,13 +113,8 @@ app.post("/clear", async (_req, res) => {
 });
 
 async function start() {
-  if (!process.env.MONGO_URI) {
-    console.error("Set MONGO_URI in your .env file before starting the app.");
-    process.exitCode = 1;
-    return;
-  }
   try {
-    await mongoose.connect(process.env.MONGO_URI);
+    await connectToMongo();
     console.log("Connected to MongoDB.");
     app.listen(PORT, () => console.log(`Chat app is running at http://localhost:${PORT}`));
   } catch (error) {
@@ -101,4 +123,6 @@ async function start() {
   }
 }
 
-start();
+if (process.env.VERCEL !== "1") start();
+
+export default app;
