@@ -1,16 +1,20 @@
 import "dotenv/config";
 import express from "express";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import mongoose from "mongoose";
 import { generateText } from "ai";
 import { google } from "@ai-sdk/google";
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_SYSTEM_PROMPT = "You are a thoughtful, friendly AI assistant. Give clear, useful answers and use markdown when it helps.";
 const MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro"];
 
 app.set("view engine", "ejs");
-app.use(express.static("public"));
+app.set("views", path.join(APP_DIR, "views"));
+app.use(express.static(path.join(APP_DIR, "public")));
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 

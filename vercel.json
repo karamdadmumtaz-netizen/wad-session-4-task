@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "Session-4/ai-app/index.js": {
+      "includeFiles": "Session-4/ai-app/{views,public}/**"
+    }
+  }
+}
